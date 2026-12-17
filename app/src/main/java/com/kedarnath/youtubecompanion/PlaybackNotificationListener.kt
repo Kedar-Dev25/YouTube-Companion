@@ -1,22 +1,21 @@
-
 package com.kedarnath.youtubecompanion
 
+import android.content.ComponentName
+import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.content.ComponentName
-import android.media.session.MediaController
-import android.media.session.PlaybackState
+import android.media.session.MediaSessionManager
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 
 class PlaybackNotificationListener : NotificationListenerService() {
 
     private val handler = Handler(Looper.getMainLooper())
-
     private val monitor = object : Runnable {
         override fun run() {
             monitorYouTube()
-            handler.postDelayed(this, 1000)
+            handler.postDelayed(this, 500)
         }
     }
 
@@ -38,35 +37,26 @@ class PlaybackNotificationListener : NotificationListenerService() {
 
     private fun monitorYouTube() {
         try {
-            val component = ComponentName(
-                this,
-                PlaybackNotificationListener::class.java
-            )
-
-            val controllers =
-                getSystemService(android.media.session.MediaSessionManager::class.java)
-                    .getActiveSessions(component)
-
-            val youtube = controllers.firstOrNull {
-                it.packageName == "com.google.android.youtube"
-            }
-
-            val prefs = getSharedPreferences(
-                "youtube_companion",
-                MODE_PRIVATE
-            )
+            val component = ComponentName(this, PlaybackNotificationListener::class.java)
+            val controllers = getSystemService(MediaSessionManager::class.java)
+                .getActiveSessions(component)
+            val youtube = controllers.firstOrNull { it.packageName == "com.google.android.youtube" }
+            val prefs = getSharedPreferences("youtube_companion", MODE_PRIVATE)
 
             if (youtube == null) {
-                prefs.edit()
-                    .putBoolean("youtube_detected", false)
-                    .apply()
+                prefs.edit().putBoolean("youtube_detected", false).apply()
                 return
             }
 
             val metadata = youtube.metadata
             val state = youtube.playbackState
-
-            val position = state?.position ?: 0L
+            val basePosition = state?.position ?: 0L
+            val position = if (state?.state == PlaybackState.STATE_PLAYING) {
+                val elapsedSinceUpdate = (SystemClock.elapsedRealtime() - state.lastPositionUpdateTime).coerceAtLeast(0L)
+                basePosition + (elapsedSinceUpdate * state.playbackSpeed).toLong()
+            } else {
+                basePosition
+            }.coerceAtLeast(0L)
             val playbackStatus = when (state?.state) {
                 PlaybackState.STATE_PLAYING -> "Playing"
                 PlaybackState.STATE_PAUSED -> "Paused"
@@ -77,21 +67,15 @@ class PlaybackNotificationListener : NotificationListenerService() {
 
             prefs.edit()
                 .putBoolean("youtube_detected", true)
-                .putString(
-                    "youtube_title",
-                    metadata?.getString(
-                        android.media.MediaMetadata.METADATA_KEY_TITLE
-                    ) ?: "Unknown video"
-                )
+                .putString("youtube_title", metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "Unknown video")
                 .putLong("playback_position", position)
                 .putString("playback_status", playbackStatus)
                 .putLong("last_updated", System.currentTimeMillis())
                 .apply()
-
-        } catch (e: SecurityException) {
-            // Notification access may not be enabled.
-        } catch (e: Exception) {
-            e.printStackTrace()
+        } catch (_: SecurityException) {
+            // Notification-listener access has not been granted.
+        } catch (error: Exception) {
+            error.printStackTrace()
         }
     }
 }

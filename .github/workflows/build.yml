@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -27,12 +26,10 @@ jobs:
       - name: Install Android SDK packages
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager was not found"
             exit 1
           fi
-
           yes | "$SDKMANAGER" --licenses
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
@@ -49,10 +46,8 @@ jobs:
           APK="app/build/outputs/apk/debug/app-debug.apk"
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-
           echo "===== REQUESTED PERMISSIONS ====="
           "$AAPT" dump permissions "$APK"
-
           echo "===== SIGNATURE INFORMATION ====="
           "$APKSIGNER" verify --verbose --print-certs "$APK"
 
